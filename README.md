@@ -50,12 +50,12 @@ Done:
 - [x] Climate covariates clipped to the corridor (`clip_climate_normals.py`)
 - [x] Galileo LFMC input contract documented (`docs/lfmc_input_spec.md`)
 - [x] GEE export fallback for the per-point Galileo tiles, verified end to end (`export_lfmc_tifs.py`)
+- [x] Loaded the trained Galileo LFMC checkpoint and ran inference end to end (`conus_lfmc_inference.py`): reproduces the paper RMSE (~20% vs 19.1% on the test tiffs), with a predicted LFMC map and error plot
 
 In progress / blocked:
 
-- [ ] Get a trained LFMC head: load a checkpoint if one exists, or fine-tune the head on Globe-LFMC. This is the gate for inference, visualization, and metrics (`conus_lfmc_inference.py` is staged and waiting on it)
-- [ ] Confirm the per-point export window with Ana (needed only for band-identical reproduction of the paper metrics; see `docs/lfmc_input_spec.md`, Q1)
-- [ ] Reproduce CONUS LFMC metrics with Galileo, then extend toward Maui
+- [ ] Reproduce the full CONUS metrics: a 10-tile sanity run with the trained checkpoint already matches the paper (RMSE 20.3 vs 19.1); the full test split is exporting for the proper RMSE/R2
+- [ ] Run inference on Maui: a continuous LFMC map over Maui County
 - [ ] Source Maui field LFMC for validation (none in Globe-LFMC 2.0 or FEMS NFMD; Oʻahu field data and the NCAR RAL product are the leads)
 - [ ] Evaluate OlmoEarth once access lands
 

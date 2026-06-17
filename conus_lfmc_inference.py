@@ -123,6 +123,16 @@ except Exception as exc:  # pragma: no cover - only fires outside the smoke venv
     _IMPORTS_OK = False
     _IMPORT_ERROR = exc
 
+# Optional basemap. With cartopy the map gets US state and coast outlines;
+# without it, the map falls back to a plain lon/lat scatter.
+try:
+    import cartopy.crs as ccrs
+    import cartopy.feature as cfeature
+
+    _HAS_CARTOPY = True
+except Exception:  # pragma: no cover
+    _HAS_CARTOPY = False
+
 
 @debug_log
 def build_model(encoder_name: str, checkpoint_path):
@@ -236,32 +246,71 @@ def log_comparison(name, computed, target):
 def render_outputs(preds, labels, lats, lons, out_pdf, metrics):
     """Two-page PDF: the predicted LFMC map, then the error plot if labels
     exist."""
-    preds_pct = preds * MAX_LFMC_VALUE
+    preds_pct = np.asarray(preds) * MAX_LFMC_VALUE
+    lons_a, lats_a = np.asarray(lons), np.asarray(lats)
     have_labels = labels is not None and getattr(labels, "size", 0) > 0
-    labels_pct = labels * MAX_LFMC_VALUE if have_labels else None
+    labels_pct = np.asarray(labels) * MAX_LFMC_VALUE if have_labels else None
+
+    # Data-driven color range for contrast (the full 0..MAX washes out when the
+    # points cluster in a narrow LFMC band).
+    vmin = float(np.percentile(preds_pct, 2))
+    vmax = float(np.percentile(preds_pct, 98))
+    if vmax - vmin < 5:
+        vmin, vmax = vmin - 5, vmax + 5
+
+    # Map extent from the data, with a margin so points are off the edge.
+    lon_lo, lon_hi = float(lons_a.min()), float(lons_a.max())
+    lat_lo, lat_hi = float(lats_a.min()), float(lats_a.max())
+    mlon = max((lon_hi - lon_lo) * 0.1, 1.5)
+    mlat = max((lat_hi - lat_lo) * 0.1, 1.5)
+    extent = [lon_lo - mlon, lon_hi + mlon, lat_lo - mlat, lat_hi + mlat]
 
     with PdfPages(out_pdf) as pdf:
-        # Page 1: predicted LFMC over the CONUS test points (a real map).
-        fig, ax = plt.subplots(figsize=(10, 6))
-        sc = ax.scatter(
-            lons, lats, c=preds_pct, cmap="RdYlGn", s=14,
-            vmin=0, vmax=MAX_LFMC_VALUE, edgecolors="none",
-        )
+        # Page 1: predicted LFMC map. With cartopy we draw real state and coast
+        # outlines so the points sit on a recognizable map.
+        if _HAS_CARTOPY:
+            fig = plt.figure(figsize=(10, 6))
+            ax = plt.axes(projection=ccrs.PlateCarree())
+            ax.set_extent(extent, crs=ccrs.PlateCarree())
+            ax.add_feature(cfeature.LAND, facecolor="#f4f3ef")
+            ax.add_feature(cfeature.OCEAN, facecolor="#dfeaf2")
+            ax.add_feature(cfeature.COASTLINE, linewidth=0.5)
+            ax.add_feature(cfeature.STATES, linewidth=0.4, edgecolor="gray")
+            ax.add_feature(cfeature.BORDERS, linewidth=0.5)
+            gl = ax.gridlines(
+                draw_labels=True, linewidth=0.3, color="gray", alpha=0.4)
+            gl.top_labels = gl.right_labels = False
+            sc = ax.scatter(
+                lons_a, lats_a, c=preds_pct, cmap="RdYlGn", s=32,
+                vmin=vmin, vmax=vmax, edgecolors="black", linewidths=0.3,
+                transform=ccrs.PlateCarree(), zorder=5)
+        else:
+            fig, ax = plt.subplots(figsize=(10, 6))
+            ax.set_xlim(extent[0], extent[1])
+            ax.set_ylim(extent[2], extent[3])
+            ax.set_xlabel("Longitude")
+            ax.set_ylabel("Latitude")
+            sc = ax.scatter(
+                lons_a, lats_a, c=preds_pct, cmap="RdYlGn", s=32,
+                vmin=vmin, vmax=vmax, edgecolors="black", linewidths=0.3)
         ax.set_title("Predicted LFMC, CONUS test points")
-        ax.set_xlabel("Longitude")
-        ax.set_ylabel("Latitude")
-        cb = fig.colorbar(sc, ax=ax)
+        cb = fig.colorbar(sc, ax=ax, fraction=0.04, pad=0.04)
         cb.set_label("Predicted LFMC (%)")
         fig.tight_layout()
         pdf.savefig(fig)
         plt.close(fig)
 
-        # Page 2: predicted vs actual, plus a residual histogram.
+        # Page 2: predicted vs actual + residuals, axes scaled to the data.
         if have_labels:
             fig, (axs, axh) = plt.subplots(1, 2, figsize=(12, 5))
-            axs.scatter(labels_pct, preds_pct, s=10, alpha=0.5)
-            lim = [0, MAX_LFMC_VALUE]
+            both = np.concatenate([labels_pct, preds_pct])
+            lo, hi = float(both.min()), float(both.max())
+            pad = max((hi - lo) * 0.08, 5.0)
+            lim = [lo - pad, hi + pad]
+            axs.scatter(labels_pct, preds_pct, s=18, alpha=0.6)
             axs.plot(lim, lim, "k--", lw=1, label="1:1")
+            axs.set_xlim(lim)
+            axs.set_ylim(lim)
             axs.set_xlabel("Actual LFMC (%)")
             axs.set_ylabel("Predicted LFMC (%)")
             axs.set_title("Predicted vs actual")
@@ -271,10 +320,8 @@ def render_outputs(preds, labels, lats, lons, out_pdf, metrics):
                 f"MAE  {metrics.get('mae', float('nan')):.2f}\n"
                 f"R2   {metrics.get('r2_score', float('nan')):.2f}"
             )
-            axs.text(
-                0.05, 0.95, stat, transform=axs.transAxes, va="top",
-                family="monospace",
-            )
+            axs.text(0.05, 0.95, stat, transform=axs.transAxes, va="top",
+                     family="monospace")
 
             resid = preds_pct - labels_pct
             axh.hist(resid, bins=40)

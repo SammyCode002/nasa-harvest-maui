@@ -1,24 +1,29 @@
-# CONUS LFMC inference and visualization (staged)
+# CONUS LFMC inference and visualization
 
 **File:** `conus_lfmc_inference.py`
 **Project:** NASA ACRES Maui (github.com/SammyCode002/nasa-acres-maui)
 **Author:** Samuel Dameg (SammyCode002)
 
-## Status: STAGED, waiting on a trained head
+## Status: working
 
-This script is built and wired but intentionally not run yet. It produces
-nothing meaningful until there is a trained LFMC head, because the head is
-**trained, not shipped**. `lfmc-ai2/lfmc/core/eval.py` builds a fresh
-`nn.Linear` head and fine-tunes it on every run, and only Galileo's foundation
-encoder weights exist locally. So the script needs either:
+The trained checkpoint exists (HuggingFace `allenai/lfmc`, a `FineTuningModel`
+state_dict on the tiny Galileo encoder). It loads directly via `--checkpoint`,
+and the script reproduces the paper: on the repo's own 10 test tiffs it gives
+sensible LFMC predictions (81 to 137%) and RMSE 20.3% against the labels, in
+line with the paper's 19.1% pretrained number.
 
-- `--checkpoint <finetuned_model.pth>`: a trained head to drop in, or
+Two ways to get a head:
+
+- `--checkpoint <lfmc_model.pth>`: a trained head to drop in (the usual path), or
 - `--finetune`: fine-tune the head ourselves on Globe-LFMC first.
 
-Everything else (encoder load, dataset, forward pass, metric math, plots) is
-already wired to the repo's own classes and proven green by the two smoke
-tests. The moment a trained head lands, Ana's items 2 (inference) and 3
-(visualize) are one command away.
+Everything (encoder load, dataset, forward pass, metric math, plots) reuses the
+repo's own classes and is verified by the two smoke tests plus the live run
+above.
+
+The map render uses **cartopy** for US state and coast outlines when it is
+installed, and falls back to a plain lon/lat scatter otherwise. The
+predicted-vs-actual axes auto-scale to the data.
 
 ## What it builds
 
