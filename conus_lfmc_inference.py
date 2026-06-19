@@ -293,7 +293,7 @@ def render_outputs(preds, labels, lats, lons, out_pdf, metrics):
             sc = ax.scatter(
                 lons_a, lats_a, c=preds_pct, cmap="RdYlGn", s=32,
                 vmin=vmin, vmax=vmax, edgecolors="black", linewidths=0.3)
-        ax.set_title("Predicted LFMC, CONUS test points")
+        ax.set_title(f"Predicted LFMC, CONUS test points (n = {len(preds_pct)})")
         cb = fig.colorbar(sc, ax=ax, fraction=0.04, pad=0.04)
         cb.set_label("Predicted LFMC (%)")
         fig.tight_layout()
@@ -316,6 +316,7 @@ def render_outputs(preds, labels, lats, lons, out_pdf, metrics):
             axs.set_title("Predicted vs actual")
             axs.legend(loc="lower right")
             stat = (
+                f"n    {len(preds_pct)}\n"
                 f"RMSE {metrics.get('rmse', float('nan')):.2f}\n"
                 f"MAE  {metrics.get('mae', float('nan')):.2f}\n"
                 f"R2   {metrics.get('r2_score', float('nan')):.2f}"
